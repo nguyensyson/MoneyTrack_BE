@@ -12,10 +12,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -31,44 +32,51 @@ public class AuthService {
                 .orElseGet(() -> roleRepository.save(new Role(null, roleName)));
     }
 
-    public void register(String email, String password, String name) {
-        if (userRepository.findByEmail(email).isPresent()) {
-            throw new BadRequestException("Email already in use: " + email);
-        }
-        Role userRole = findOrCreateRole(RoleName.USER);
-        User user = User.builder()
-                .email(email)
-                .password(passwordEncoder.encode(password))
-                .name(name)
-                .roles(Set.of(userRole))
-                .build();
-        userRepository.save(user);
+    /** Registers a normal user and logs them in right away. */
+    @Transactional
+    public AuthResponse register(String email, String password, String name) {
+        User user = createUser(email, password, name, RoleName.USER);
+        return buildAuthResponse(user);
     }
 
+    @Transactional
     public void registerAdmin(String email, String password, String name) {
-        if (userRepository.findByEmail(email).isPresent()) {
-            throw new BadRequestException("Email already in use: " + email);
-        }
-        Role adminRole = findOrCreateRole(RoleName.ADMIN);
-        User user = User.builder()
-                .email(email)
-                .password(passwordEncoder.encode(password))
-                .name(name)
-                .roles(Set.of(adminRole))
-                .build();
-        userRepository.save(user);
+        createUser(email, password, name, RoleName.ADMIN);
     }
 
+    @Transactional(readOnly = true)
     public AuthResponse login(String email, String password) {
-        User user = userRepository.findByEmail(email)
+        User user = userRepository.findByEmail(normalizeEmail(email))
                 .orElseThrow(() -> new BadCredentialsException("Invalid email or password"));
         if (!passwordEncoder.matches(password, user.getPassword())) {
             throw new BadCredentialsException("Invalid email or password");
         }
-        String token = jwtUtil.generateToken(email);
+        return buildAuthResponse(user);
+    }
+
+    private User createUser(String email, String password, String name, RoleName roleName) {
+        String normalizedEmail = normalizeEmail(email);
+        if (userRepository.findByEmail(normalizedEmail).isPresent()) {
+            throw new BadRequestException("Email already in use: " + normalizedEmail);
+        }
+        User user = User.builder()
+                .email(normalizedEmail)
+                .password(passwordEncoder.encode(password))
+                .name(name.trim())
+                .roles(new HashSet<>(Set.of(findOrCreateRole(roleName))))
+                .build();
+        return userRepository.save(user);
+    }
+
+    private AuthResponse buildAuthResponse(User user) {
         List<String> roles = user.getRoles().stream()
                 .map(role -> role.getName().name())
-                .collect(Collectors.toList());
-        return new AuthResponse(token, roles);
+                .sorted()
+                .toList();
+        return new AuthResponse(jwtUtil.generateToken(user.getEmail()), roles, user.getName(), user.getEmail());
+    }
+
+    private static String normalizeEmail(String email) {
+        return email == null ? null : email.trim();
     }
 }

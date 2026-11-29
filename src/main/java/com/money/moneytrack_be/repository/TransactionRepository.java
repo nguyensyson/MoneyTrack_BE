@@ -10,20 +10,35 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
 public interface TransactionRepository extends JpaRepository<Transaction, Long> {
 
-    // Find active transactions for a user within a date range, with optional category filter (paginated)
-    @Query("""
+    /**
+     * Active transactions of a user within a date range. When {@code categoryId} is given, matches the
+     * category itself and all of its sub-categories. Ordering comes from the {@link Pageable}.
+     */
+    @Query(value = """
             SELECT t FROM Transaction t
+            JOIN t.category c
+            LEFT JOIN c.parent p
             WHERE t.user = :user
               AND t.deleteFlag = :deleteFlag
               AND t.date >= :startDate
               AND t.date <= :endDate
-              AND (:categoryId IS NULL OR t.category.id = :categoryId)
-            ORDER BY t.date DESC
+              AND (:categoryId IS NULL OR c.id = :categoryId OR p.id = :categoryId)
+            """,
+            countQuery = """
+            SELECT COUNT(t) FROM Transaction t
+            JOIN t.category c
+            LEFT JOIN c.parent p
+            WHERE t.user = :user
+              AND t.deleteFlag = :deleteFlag
+              AND t.date >= :startDate
+              AND t.date <= :endDate
+              AND (:categoryId IS NULL OR c.id = :categoryId OR p.id = :categoryId)
             """)
     Page<Transaction> findByUserAndDeleteFlagAndDateRangeAndOptionalCategory(
             @Param("user") User user,
@@ -44,7 +59,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
               AND t.date >= :startDate
               AND t.date <= :endDate
             """)
-    java.math.BigDecimal sumByUserAndTypeAndDeleteFlagAndDateRange(
+    BigDecimal sumByUserAndTypeAndDeleteFlagAndDateRange(
             @Param("user") User user,
             @Param("type") TransactionType type,
             @Param("deleteFlag") DeleteFlag deleteFlag,
@@ -52,7 +67,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
             @Param("endDate") LocalDate endDate
     );
 
-    // Fetch all EXPENSE transactions for a user in a date range (for parent-category grouping in stats)
+    // Fetch all transactions of a type for a user in a date range (for parent-category grouping in stats)
     @Query("""
             SELECT t FROM Transaction t
             JOIN FETCH t.category c
@@ -70,4 +85,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
             @Param("startDate") LocalDate startDate,
             @Param("endDate") LocalDate endDate
     );
+
+    boolean existsByCategoryIdAndDeleteFlag(Long categoryId, DeleteFlag deleteFlag);
+
+    long countByDeleteFlag(DeleteFlag deleteFlag);
+
+    long countByDeleteFlagAndDateBetween(DeleteFlag deleteFlag, LocalDate startDate, LocalDate endDate);
 }

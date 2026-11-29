@@ -24,14 +24,16 @@ public class StatisticsController {
     @GetMapping("/summary")
     public ResponseEntity<SummaryResponse> getSummary(
             @AuthenticationPrincipal UserDetails userDetails,
-            @RequestParam(defaultValue = "current") String month) {
-        return ResponseEntity.ok(statisticsService.getSummary(userDetails.getUsername(), month));
+            @RequestParam(defaultValue = "current") String month,
+            @RequestParam(required = false) Integer year) {
+        return ResponseEntity.ok(statisticsService.getSummary(userDetails.getUsername(), month, year));
     }
 
     @GetMapping("/expense-by-category")
     public ResponseEntity<List<ExpenseByCategoryResponse>> getExpenseByCategory(
             @AuthenticationPrincipal UserDetails userDetails,
-            @RequestParam(defaultValue = "current") String month) {
-        return ResponseEntity.ok(statisticsService.getExpenseByCategory(userDetails.getUsername(), month));
+            @RequestParam(defaultValue = "current") String month,
+            @RequestParam(required = false) Integer year) {
+        return ResponseEntity.ok(statisticsService.getExpenseByCategory(userDetails.getUsername(), month, year));
     }
 }

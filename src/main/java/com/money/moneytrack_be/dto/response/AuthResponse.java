@@ -10,4 +10,7 @@ import java.util.List;
 public class AuthResponse {
     private String token;
     private List<String> roles;
+    /** Display name of the user. */
+    private String username;
+    private String email;
 }

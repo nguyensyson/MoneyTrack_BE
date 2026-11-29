@@ -10,11 +10,13 @@ import com.money.moneytrack_be.exception.ResourceNotFoundException;
 import com.money.moneytrack_be.repository.CategoryRepository;
 import com.money.moneytrack_be.repository.TransactionRepository;
 import com.money.moneytrack_be.repository.UserRepository;
+import com.money.moneytrack_be.util.PeriodResolver;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -28,31 +30,18 @@ public class TransactionService {
     private final CategoryRepository categoryRepository;
     private final UserRepository userRepository;
 
+    @Transactional
     public Transaction create(String userEmail, BigDecimal amount, TransactionType type,
                               Long categoryId, String description, LocalDate date) {
-        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new BadRequestException("Amount must be greater than 0");
-        }
+        validateAmount(amount);
 
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userEmail));
 
-        Category category = categoryRepository.findById(categoryId)
-                .orElseThrow(() -> new ResourceNotFoundException("Category not found with id: " + categoryId));
-
-        if (category.getDeleteFlag() == DeleteFlag.DELETED) {
-            throw new ResourceNotFoundException("Category not found with id: " + categoryId);
-        }
-
-        if (!category.getType().name().equals(type.name())) {
-            throw new BadRequestException(
-                    "Category type " + category.getType() + " does not match transaction type " + type);
-        }
-
         Transaction transaction = Transaction.builder()
                 .amount(amount)
                 .type(type)
-                .category(category)
+                .category(resolveCategory(categoryId, type))
                 .description(description)
                 .date(date)
                 .user(user)
@@ -62,56 +51,62 @@ public class TransactionService {
         return transactionRepository.save(transaction);
     }
 
-    public Page<Transaction> getTransactions(String userEmail, String month,
+    @Transactional(readOnly = true)
+    public Page<Transaction> getTransactions(String userEmail, String month, Integer year,
                                              Long categoryId, Pageable pageable) {
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userEmail));
 
-        YearMonth yearMonth = resolveMonth(month);
-        LocalDate startDate = yearMonth.atDay(1);
-        LocalDate endDate = yearMonth.atEndOfMonth();
+        YearMonth yearMonth = PeriodResolver.resolve(month, year);
 
         return transactionRepository.findByUserAndDeleteFlagAndDateRangeAndOptionalCategory(
-                user, DeleteFlag.ACTIVE, startDate, endDate, categoryId, pageable);
+                user, DeleteFlag.ACTIVE, yearMonth.atDay(1), yearMonth.atEndOfMonth(), categoryId, pageable);
     }
 
+    @Transactional
     public Transaction update(String userEmail, Long transactionId, BigDecimal amount,
                               TransactionType type, Long categoryId, String description, LocalDate date) {
         Transaction transaction = getOwnedTransaction(userEmail, transactionId);
-
-        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new BadRequestException("Amount must be greater than 0");
-        }
-
-        Category category = categoryRepository.findById(categoryId)
-                .orElseThrow(() -> new ResourceNotFoundException("Category not found with id: " + categoryId));
-
-        if (category.getDeleteFlag() == DeleteFlag.DELETED) {
-            throw new ResourceNotFoundException("Category not found with id: " + categoryId);
-        }
-
-        if (!category.getType().name().equals(type.name())) {
-            throw new BadRequestException(
-                    "Category type " + category.getType() + " does not match transaction type " + type);
-        }
+        validateAmount(amount);
 
         transaction.setAmount(amount);
         transaction.setType(type);
-        transaction.setCategory(category);
+        transaction.setCategory(resolveCategory(categoryId, type));
         transaction.setDescription(description);
         transaction.setDate(date);
 
         return transactionRepository.save(transaction);
     }
 
+    @Transactional
     public void delete(String userEmail, Long transactionId) {
         Transaction transaction = getOwnedTransaction(userEmail, transactionId);
         transaction.setDeleteFlag(DeleteFlag.DELETED);
         transactionRepository.save(transaction);
     }
 
+    private void validateAmount(BigDecimal amount) {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BadRequestException("Amount must be greater than 0");
+        }
+    }
+
+    private Category resolveCategory(Long categoryId, TransactionType type) {
+        Category category = categoryRepository.findById(categoryId)
+                .filter(c -> c.getDeleteFlag() == DeleteFlag.ACTIVE)
+                .orElseThrow(() -> new ResourceNotFoundException("Category not found with id: " + categoryId));
+
+        if (!category.getType().name().equals(type.name())) {
+            throw new BadRequestException(
+                    "Category type " + category.getType() + " does not match transaction type " + type);
+        }
+        return category;
+    }
+
+    /** Returns an active transaction owned by the user; deleted transactions are treated as not found. */
     private Transaction getOwnedTransaction(String userEmail, Long transactionId) {
         Transaction transaction = transactionRepository.findById(transactionId)
+                .filter(t -> t.getDeleteFlag() == DeleteFlag.ACTIVE)
                 .orElseThrow(() -> new ResourceNotFoundException("Transaction not found with id: " + transactionId));
 
         if (!transaction.getUser().getEmail().equals(userEmail)) {
@@ -119,18 +114,5 @@ public class TransactionService {
         }
 
         return transaction;
-    }
-
-    private YearMonth resolveMonth(String month) {
-        YearMonth now = YearMonth.now();
-        if ("previous".equalsIgnoreCase(month)) {
-            return now.minusMonths(1);
-        }
-        
-        if (month != null && month.matches("0?[1-9]|1[0-2]")) {
-            return YearMonth.of(now.getYear(), Integer.parseInt(month));
-        }
-        
-        return now; // default: current
     }
 }

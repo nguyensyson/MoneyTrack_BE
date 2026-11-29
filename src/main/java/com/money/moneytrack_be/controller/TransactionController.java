@@ -8,7 +8,9 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.data.web.SortDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -40,10 +42,15 @@ public class TransactionController {
     public ResponseEntity<Page<TransactionResponse>> getTransactions(
             @AuthenticationPrincipal UserDetails userDetails,
             @RequestParam(defaultValue = "current") String month,
+            @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Long categoryId,
-            @PageableDefault(size = 20, sort = "date") Pageable pageable) {
+            @PageableDefault(size = 20)
+            @SortDefault.SortDefaults({
+                    @SortDefault(sort = "date", direction = Sort.Direction.DESC),
+                    @SortDefault(sort = "id", direction = Sort.Direction.DESC)
+            }) Pageable pageable) {
         Page<TransactionResponse> page = transactionService
-                .getTransactions(userDetails.getUsername(), month, categoryId, pageable)
+                .getTransactions(userDetails.getUsername(), month, year, categoryId, pageable)
                 .map(TransactionResponse::from);
         return ResponseEntity.ok(page);
     }

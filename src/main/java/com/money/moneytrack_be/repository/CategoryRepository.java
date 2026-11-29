@@ -12,4 +12,10 @@ public interface CategoryRepository extends JpaRepository<Category, Long> {
     List<Category> findByDeleteFlag(DeleteFlag deleteFlag);
 
     List<Category> findByTypeAndDeleteFlag(CategoryType type, DeleteFlag deleteFlag);
+
+    List<Category> findByParentIdAndDeleteFlag(Long parentId, DeleteFlag deleteFlag);
+
+    boolean existsByParentIdAndDeleteFlag(Long parentId, DeleteFlag deleteFlag);
+
+    long countByParentIsNullAndDeleteFlag(DeleteFlag deleteFlag);
 }
