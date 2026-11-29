@@ -1,11 +1,14 @@
 package com.money.moneytrack_be.controller;
 
 import com.money.moneytrack_be.dto.request.TransactionRequest;
+import com.money.moneytrack_be.dto.response.BudgetAlertResponse;
 import com.money.moneytrack_be.dto.response.TransactionResponse;
 import com.money.moneytrack_be.entity.Transaction;
+import com.money.moneytrack_be.service.BudgetAlertService;
 import com.money.moneytrack_be.service.TransactionService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -17,12 +20,16 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
+@Slf4j
 @RestController
 @RequestMapping("/api/transactions")
 @RequiredArgsConstructor
 public class TransactionController {
 
     private final TransactionService transactionService;
+    private final BudgetAlertService budgetAlertService;
 
     @PostMapping
     public ResponseEntity<TransactionResponse> create(
@@ -35,7 +42,8 @@ public class TransactionController {
                 request.getCategoryId(),
                 request.getDescription(),
                 request.getDate());
-        return ResponseEntity.status(HttpStatus.CREATED).body(TransactionResponse.from(transaction));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(TransactionResponse.from(transaction, evaluateBudgets(userDetails, transaction)));
     }
 
     @GetMapping
@@ -68,7 +76,7 @@ public class TransactionController {
                 request.getCategoryId(),
                 request.getDescription(),
                 request.getDate());
-        return ResponseEntity.ok(TransactionResponse.from(transaction));
+        return ResponseEntity.ok(TransactionResponse.from(transaction, evaluateBudgets(userDetails, transaction)));
     }
 
     @DeleteMapping("/{id}")
@@ -77,5 +85,18 @@ public class TransactionController {
             @PathVariable Long id) {
         transactionService.delete(userDetails.getUsername(), id);
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * Runs after the transaction has been committed, so a failure here never loses the user's
+     * transaction; at worst the alerts for this save are skipped.
+     */
+    private List<BudgetAlertResponse> evaluateBudgets(UserDetails userDetails, Transaction transaction) {
+        try {
+            return budgetAlertService.evaluate(userDetails.getUsername(), transaction.getId());
+        } catch (RuntimeException ex) {
+            log.warn("Budget evaluation failed for transaction {}", transaction.getId(), ex);
+            return List.of();
+        }
     }
 }

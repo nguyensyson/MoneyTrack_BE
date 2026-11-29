@@ -6,11 +6,13 @@ import com.money.moneytrack_be.repository.CategoryRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 
 @Component
+@Order(10)
 @RequiredArgsConstructor
 public class CategoryDataSeeder implements ApplicationRunner {
 

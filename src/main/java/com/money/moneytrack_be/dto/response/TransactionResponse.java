@@ -7,6 +7,7 @@ import lombok.Getter;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 @Getter
 @Builder
@@ -19,8 +20,14 @@ public class TransactionResponse {
     private String categoryName;
     private String description;
     private LocalDate date;
+    /** Budgets at WARNING/EXCEEDED after this save (only set on create/update). */
+    private List<BudgetAlertResponse> budgetAlerts;
 
     public static TransactionResponse from(Transaction t) {
+        return from(t, null);
+    }
+
+    public static TransactionResponse from(Transaction t, List<BudgetAlertResponse> budgetAlerts) {
         return TransactionResponse.builder()
                 .id(t.getId())
                 .amount(t.getAmount())
@@ -29,6 +36,7 @@ public class TransactionResponse {
                 .categoryName(t.getCategory().getName())
                 .description(t.getDescription())
                 .date(t.getDate())
+                .budgetAlerts(budgetAlerts)
                 .build();
     }
 }

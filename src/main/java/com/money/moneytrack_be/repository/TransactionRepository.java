@@ -86,6 +86,31 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
             @Param("endDate") LocalDate endDate
     );
 
+    /**
+     * SUM of a user's transactions of a type within a date range whose category is one of
+     * {@code categoryIds} or a sub-category of one of them (each transaction is counted once).
+     */
+    @Query("""
+            SELECT COALESCE(SUM(t.amount), 0)
+            FROM Transaction t
+            JOIN t.category c
+            LEFT JOIN c.parent p
+            WHERE t.user = :user
+              AND t.deleteFlag = :deleteFlag
+              AND t.type = :type
+              AND t.date >= :startDate
+              AND t.date <= :endDate
+              AND (c.id IN :categoryIds OR p.id IN :categoryIds)
+            """)
+    BigDecimal sumByUserAndTypeAndCategoriesAndDateRange(
+            @Param("user") User user,
+            @Param("type") TransactionType type,
+            @Param("deleteFlag") DeleteFlag deleteFlag,
+            @Param("categoryIds") java.util.Collection<Long> categoryIds,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate
+    );
+
     boolean existsByCategoryIdAndDeleteFlag(Long categoryId, DeleteFlag deleteFlag);
 
     long countByDeleteFlag(DeleteFlag deleteFlag);
