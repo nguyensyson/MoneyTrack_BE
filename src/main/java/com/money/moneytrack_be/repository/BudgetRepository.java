@@ -20,4 +20,6 @@ public interface BudgetRepository extends JpaRepository<Budget, Long> {
     boolean existsByUserAndNameIgnoreCaseAndDeleteFlag(User user, String name, DeleteFlag deleteFlag);
 
     boolean existsByUserAndNameIgnoreCaseAndDeleteFlagAndIdNot(User user, String name, DeleteFlag deleteFlag, Long id);
+
+    long countByDeleteFlag(DeleteFlag deleteFlag);
 }

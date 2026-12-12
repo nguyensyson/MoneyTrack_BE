@@ -1,5 +1,6 @@
 package com.money.moneytrack_be.controller;
 
+import com.money.moneytrack_be.dto.response.AdminOverviewResponse;
 import com.money.moneytrack_be.dto.response.AdminStatsResponse;
 import com.money.moneytrack_be.dto.response.UserProfileResponse;
 import com.money.moneytrack_be.enums.RoleName;
@@ -24,6 +25,12 @@ public class AdminController {
     @GetMapping("/stats")
     public ResponseEntity<AdminStatsResponse> getStats() {
         return ResponseEntity.ok(adminService.getStats());
+    }
+
+    /** Activity over the last {@code months} months (1–24), the current month included. */
+    @GetMapping("/overview")
+    public ResponseEntity<AdminOverviewResponse> getOverview(@RequestParam(defaultValue = "6") int months) {
+        return ResponseEntity.ok(adminService.getOverview(Math.max(1, Math.min(24, months))));
     }
 
     @GetMapping("/users")

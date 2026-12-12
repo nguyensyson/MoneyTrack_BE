@@ -116,4 +116,55 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
     long countByDeleteFlag(DeleteFlag deleteFlag);
 
     long countByDeleteFlagAndDateBetween(DeleteFlag deleteFlag, LocalDate startDate, LocalDate endDate);
+
+    /** [year, month, transaction count, distinct user count] for active transactions in a date range. */
+    @Query("""
+            SELECT YEAR(t.date), MONTH(t.date), COUNT(t), COUNT(DISTINCT t.user.id)
+            FROM Transaction t
+            WHERE t.deleteFlag = :deleteFlag
+              AND t.date >= :startDate
+              AND t.date <= :endDate
+            GROUP BY YEAR(t.date), MONTH(t.date)
+            """)
+    List<Object[]> countMonthlyActivity(
+            @Param("deleteFlag") DeleteFlag deleteFlag,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate
+    );
+
+    @Query("""
+            SELECT COUNT(DISTINCT t.user.id) FROM Transaction t
+            WHERE t.deleteFlag = :deleteFlag
+              AND t.date >= :startDate
+              AND t.date <= :endDate
+            """)
+    long countDistinctUsers(
+            @Param("deleteFlag") DeleteFlag deleteFlag,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate
+    );
+
+    /** [type, count] of active transactions. */
+    @Query("SELECT t.type, COUNT(t) FROM Transaction t WHERE t.deleteFlag = :deleteFlag GROUP BY t.type")
+    List<Object[]> countByType(@Param("deleteFlag") DeleteFlag deleteFlag);
+
+    /**
+     * [category id, name, type, parent id, parent name, parent type, count] of active transactions in a
+     * date range, grouped by category; the caller folds sub-categories into their parent.
+     */
+    @Query("""
+            SELECT c.id, c.name, c.type, p.id, p.name, p.type, COUNT(t)
+            FROM Transaction t
+            JOIN t.category c
+            LEFT JOIN c.parent p
+            WHERE t.deleteFlag = :deleteFlag
+              AND t.date >= :startDate
+              AND t.date <= :endDate
+            GROUP BY c.id, c.name, c.type, p.id, p.name, p.type
+            """)
+    List<Object[]> countByCategory(
+            @Param("deleteFlag") DeleteFlag deleteFlag,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate
+    );
 }

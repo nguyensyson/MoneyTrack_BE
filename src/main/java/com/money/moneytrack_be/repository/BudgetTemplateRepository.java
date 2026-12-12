@@ -18,4 +18,8 @@ public interface BudgetTemplateRepository extends JpaRepository<BudgetTemplate, 
     boolean existsByNameIgnoreCaseAndDeleteFlag(String name, DeleteFlag deleteFlag);
 
     boolean existsByNameIgnoreCaseAndDeleteFlagAndIdNot(String name, DeleteFlag deleteFlag, Long id);
+
+    long countByDeleteFlag(DeleteFlag deleteFlag);
+
+    long countByActiveTrueAndDeleteFlag(DeleteFlag deleteFlag);
 }

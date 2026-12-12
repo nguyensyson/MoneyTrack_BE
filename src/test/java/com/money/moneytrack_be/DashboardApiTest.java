@@ -133,6 +133,19 @@ class DashboardApiTest {
         assertThat(call("GET", "/api/statistics/income-by-category", user, null).statusCode()).isEqualTo(200);
     }
 
+    @Test
+    void adminOverviewCoversRequestedMonthsAndIsAdminOnly() throws Exception {
+        assertThat(call("GET", "/api/admin/overview", user, null).statusCode()).isEqualTo(403);
+        var response = call("GET", "/api/admin/overview?months=6", admin, null);
+        assertThat(response.statusCode()).isEqualTo(200);
+        List<Object> months = read(response, "$.monthlyActivity");
+        assertThat(months).hasSize(6);
+        int newUsers = read(response, "$.newUsersThisMonth");
+        assertThat(newUsers).isGreaterThanOrEqualTo(2);
+        List<Object> recent = read(response, "$.recentUsers");
+        assertThat(recent).isNotEmpty().hasSizeLessThanOrEqualTo(5);
+    }
+
     private int put(String widgets) throws Exception {
         return call("PUT", "/api/dashboard/me", user, "{\"widgets\":[" + widgets + "]}").statusCode();
     }
